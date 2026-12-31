@@ -59,7 +59,8 @@ fi
 
 curl -fsSL "$URL" -o "$WORK/Writeopia.dmg"
 # A DMG starts with no magic number; its "koly" trailer is in the last 512 bytes.
-tail -c 512 "$WORK/Writeopia.dmg" | head -c 4 | grep -q koly || { echo "$URL is not a disk image" >&2; exit 1; }
+TRAILER="$(tail -c 512 "$WORK/Writeopia.dmg" | head -c 4 || true)"
+[ "$TRAILER" = "koly" ] || { echo "$URL is not a disk image" >&2; exit 1; }
 SHA256="$( (command -v sha256sum >/dev/null && sha256sum "$WORK/Writeopia.dmg" || shasum -a 256 "$WORK/Writeopia.dmg") | cut -d' ' -f1)"
 
 cat > "$CASK" <<CASK
