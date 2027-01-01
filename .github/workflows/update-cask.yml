@@ -1,0 +1,52 @@
+name: Update the writeopia cask
+
+# Follows the releases of the native Mac app by itself. WriteopiaIos' "Release Mac app (outside
+# the App Store)" workflow publishes each DMG and the Sparkle appcast to
+# https://writeopia.io/apps-download/mac/. Every hour this reads the appcast, and when it offers a
+# newer version, writes Casks/writeopia.rb with that version and the DMG's sha256, checks it with
+# `brew style`, and commits it to main. It needs no secret: the DMG is public, and the commit uses
+# this repository's own token.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: update-cask
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Read the appcast and update the cask
+        id: update
+        run: |
+          result="$(scripts/update-writeopia-cask.sh)"
+          echo "$result"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Check the cask
+        if: startsWith(steps.update.outputs.result, 'updated')
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew style Casks/writeopia.rb
+
+      - name: Commit the new version
+        if: startsWith(steps.update.outputs.result, 'updated')
+        env:
+          RESULT: ${{ steps.update.outputs.result }}
+        run: |
+          version="${RESULT#updated }"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/writeopia.rb
+          git commit -m "writeopia $version"
+          git push
+          echo "### writeopia $version" >> "$GITHUB_STEP_SUMMARY"
